@@ -65,7 +65,7 @@ terminal it refuses to choose steps unless `--noconfirm` is set.
 |---|------|--------|
 | 13 | Foot font size 14 | `foot.ini` |
 | 14 | Nvim relative line numbers | `init.lua` |
-| 15 | Nvim indentation 4 spaces (editor + formatters) | `options.lua`, `formatting.lua`, `stylua.toml`, `.editorconfig`, `.clang-format` |
+| 15 | Nvim indent 4 spaces (editor + formatters) and correct C/C++ newlines | `options.lua`, `c-indent.lua`, `formatting.lua`, `stylua.toml`, `.editorconfig`, `.clang-format` |
 | 16 | Install LazyExtras: clangd + dap.core | `lazyvim.json` |
 | 17 | Disable Neovim spell checking | `autocmds.lua` |
 | 18 | Nvim Typst formatter: wrap prose at 60 columns, 4-space indent, no sideways jump at EOL | `typst.lua`, `autocmds.lua` |
@@ -97,6 +97,10 @@ terminal it refuses to choose steps unless `--noconfirm` is set.
 | 29 | Global Node.js version in mise (fixes the `node` shim) | `mise use -g --pin node` |
 | 30 | Default agent OpenCode | `omarchy default agent` |
 | 31 | fzf skips hidden folders except `.config` | `~/.bashrc` |
+
+For C/C++, step 15 also disables treesitter indentation (`c-indent.lua`): on
+incomplete code it adds an extra indent level on every new line, so Vim's
+built-in `cindent` is used instead.
 
 The browser extensions force-installed via policy are: Proton Pass, uBlock
 Origin Lite, SponsorBlock, Unhook, Vimium, and Dark Reader.

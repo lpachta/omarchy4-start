@@ -417,22 +417,43 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# 15. Nvim: indentation size 4 (editor options + formatters)
+# 15. Nvim: indentation size 4 (editor options, formatters, C/C++ newline indent)
 # ---------------------------------------------------------------------------
 step_nvim_indent() {
-  info "15. Nvim indentation to 4 spaces (formatters included)"
+  info "15. Nvim indentation to 4 spaces (formatters + C/C++ included)"
   local nvim="$HOME/.config/nvim"
   [[ -d "$nvim" ]] || { skip "nvim config missing: $nvim"; return 0; }
-  confirm "Set Neovim and its formatters to 4-space indentation?" || { skip "skipped"; return 0; }
+  confirm "Set Neovim and its formatters to 4-space indentation (with correct C/C++ newlines)?" || { skip "skipped"; return 0; }
 
-  # Global editor options (append so Omarchy's own options are preserved).
+  # Global editor options. Replace the whole managed indent block instead of
+  # appending: an older run could leave an 8-space block here and the 4-space
+  # block below it, and the later values would silently win.
   local options="$nvim/lua/config/options.lua"
-  if [[ -f "$options" ]] && grep -q 'shiftwidth = 4' "$options"; then
+  local sw_lines=0
+  [[ -f "$options" ]] && sw_lines=$(grep -cE '^vim\.opt\.shiftwidth = ' "$options" || true)
+  if [[ -f "$options" ]] && [[ "$sw_lines" == 1 ]] && grep -q '^vim\.opt\.shiftwidth = 4$' "$options"; then
     skip "options.lua already 4-space"
   elif [[ -f "$options" ]]; then
     run cp "$options" "$options.bak.$(date +%Y%m%d_%H%M%S)"
-    append_file "$options" << 'EOF'
+    # Materialize first: write_file truncates the target, so sed cannot read it
+    # from the same file while the replacement is being streamed in.
+    local tmp
+    tmp=$(mktemp)
+    {
+      sed -E \
+        -e '/^-- Indentation: [0-9]+ spaces everywhere$/d' \
+        -e '/^vim\.opt\.(expandtab|tabstop|shiftwidth|softtabstop) = /d' \
+        -e '/^-- Keep the Python\/YAML ftplugins from overriding the options above$/d' \
+        -e '/^vim\.g\.(python|yaml)_recommended_style = 0$/d' \
+        -e '/^-- omarchy4-setup: indentation \(start\)$/d' \
+        -e '/^-- omarchy4-setup: indentation \(end\)$/d' \
+        "$options" | awk '
+          { lines[NR] = $0; if ($0 ~ /[^[:space:]]/) last = NR }
+          END { for (i = 1; i <= last; i++) print lines[i] }
+        '
+      cat << 'EOF'
 
+-- omarchy4-setup: indentation (start)
 -- Indentation: 4 spaces everywhere
 vim.opt.expandtab = true
 vim.opt.tabstop = 4
@@ -442,10 +463,38 @@ vim.opt.softtabstop = 4
 -- Keep the Python/YAML ftplugins from overriding the options above
 vim.g.python_recommended_style = 0
 vim.g.yaml_recommended_style = 0
+-- omarchy4-setup: indentation (end)
 EOF
+    } > "$tmp"
+    write_file "$options" < "$tmp"
+    rm -f "$tmp"
     ok "options.lua updated"
   else
     skip "options.lua missing: $options"
+  fi
+
+  # C/C++: LazyVim's treesitter indent adds an extra level while code has
+  # incomplete syntax, so use Vim's built-in cindent for those filetypes.
+  local cindent="$nvim/lua/plugins/c-indent.lua"
+  if [[ -f "$cindent" ]] && grep -q 'indent = { enable = true, disable = { "c", "cpp" } }' "$cindent"; then
+    skip "c-indent.lua already installed"
+  else
+    [[ -f "$cindent" ]] && run cp "$cindent" "$cindent.bak.$(date +%Y%m%d_%H%M%S)"
+    write_file "$cindent" << 'EOF'
+-- Use Vim's built-in cindent for C/C++ instead of treesitter indentation.
+-- Treesitter indent miscalculates by one level while a file has incomplete
+-- syntax (unclosed braces, half-typed statements), which makes every new
+-- newline come out one indent too deep. cindent stays correct in that state.
+return {
+  {
+    "nvim-treesitter/nvim-treesitter",
+    opts = {
+      indent = { enable = true, disable = { "c", "cpp" } },
+    },
+  },
+}
+EOF
+    ok "c-indent.lua installed"
   fi
 
   # conform.nvim formatter args (LazyVim defaults to 2 spaces).
@@ -1069,7 +1118,7 @@ STEP_TITLES=(
   "SUPER+SHIFT+O: Obsidian"
   "Foot font size 14"
   "Nvim relative line numbers"
-  "Nvim indentation 4 spaces"
+  "Nvim indent 4 spaces + C/C++ newline fix"
   "Nvim LazyExtras: clangd + dap.core"
   "Disable Nvim spell checking"
   "Nvim Typst formatter: wrap at 60 columns, 4-space indent"
